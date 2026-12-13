@@ -9,7 +9,8 @@ import time
 from . import config as cfg
 from .ops.record_dbt import record
 
-DBT = cfg.ROOT / ".venv" / "Scripts" / "dbt.exe"
+# Run dbt through this Python, not .venv\Scripts\dbt.exe: the .exe remembers the folder it was installed in and stops working if the project moves.
+DBT = [sys.executable, "-m", "dbt.cli.main"]
 DBT_DIR = cfg.ROOT / "pipeline" / "dbt"
 
 
@@ -23,7 +24,7 @@ def default_as_of() -> str:
 
 def dbt(*args) -> subprocess.CompletedProcess:
     extra = ["--vars", f"{{history_end: '{AS_OF}'}}"] if AS_OF and args[0] in ("run", "test", "seed") else []
-    return subprocess.run([str(DBT), *args, *extra, "--profiles-dir", "."], cwd=DBT_DIR, capture_output=True, text=True)
+    return subprocess.run([*DBT, *args, *extra, "--profiles-dir", "."], cwd=DBT_DIR, capture_output=True, text=True)
 
 
 def main(as_of=None, test=None):

@@ -1,6 +1,12 @@
 {{ config(materialized='table') }}
 -- One row per night: did the run work, and is anything wrong anywhere? Red = an error-level alert is open; amber = warnings only; green = clean.
-with runs as (select as_of, status, files_loaded, files_held, files_failed, files_released, rows_loaded, duration_s from {{ source('raw', '_load_runs') }}),
+-- A night can have more than one run: if a tick stops partway, the next one runs that night again. New work is added up;
+-- status, held and failed files are taken from the latest run, because a retry looks at the same files again.
+with runs as (
+    select as_of, arg_max(status, run_id) as status, sum(files_loaded) as files_loaded, arg_max(files_held, run_id) as files_held,
+           arg_max(files_failed, run_id) as files_failed, sum(files_released) as files_released, sum(rows_loaded) as rows_loaded, sum(duration_s) as duration_s
+    from {{ source('raw', '_load_runs') }} group by as_of
+),
 open_alerts as (
     select r.as_of, a.severity, a.alert_type, a.entity
     from runs r join {{ ref('alerts_unified') }} a on a.opened_as_of <= r.as_of and (a.resolved_as_of is null or r.as_of < a.resolved_as_of)
